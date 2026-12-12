@@ -41,7 +41,8 @@ while (true) {
   }
 
   const job = JSON.parse(result.element);
-
+  const tempPath = `/tmp/deployments/${job.id}`;
+  
   try {
     console.log("id", job.id);
     console.log("repoUrl", job.repoUrl);
@@ -66,7 +67,7 @@ while (true) {
       throw new Error(`Build failed with exit code ${exitCode}`);
     }
 
-    const tempPath = `/tmp/deployments/${job.id}`;
+   
 
     await runCommand(`mkdir -p ${tempPath}`);
 
@@ -79,18 +80,29 @@ while (true) {
 
     console.log("dist uploaded to R2");
     await subsciber.hSet("status", job.id, "deployed");
-    console.log(`deployement : {$job.id} finished successfully`);
+    console.log(`deployement  ${job.id} finished successfully`);
 
-    await runCommand(`docker rm ${containerId}`);
-
-    console.log("container removed");
-
-    await runCommand(`rm -rf ${tempPath}`);
-
-    console.log("temporary files removed");
+   
   } catch (error) {
     console.error(`deployment ${job.id} failed:`, error);
 
     await subsciber.hSet("status", job.id, "failed");
   }
+  finally {
+          // 7. Always attempt Docker cleanup
+          try {
+              await runCommand(`docker rm -f ${job.id}`);
+              console.log("container removed");
+          } catch (cleanupError) {
+              console.error("Docker cleanup failed:", cleanupError);
+          }
+  
+          // 8. Always attempt temporary file cleanup
+          try {
+              await runCommand(`rm -rf ${tempPath}`);
+              console.log("temporary files removed");
+          } catch (cleanupError) {
+              console.error("Temporary file cleanup failed:", cleanupError);
+          }
+      }
 }
